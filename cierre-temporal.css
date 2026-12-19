@@ -1,0 +1,71 @@
+/* Pantalla independiente del cierre temporal de compras DLIFE. */
+html.dlife-en-cierre { color-scheme: dark; }
+html.dlife-en-cierre body {
+  margin: 0 !important;
+  padding: 0 !important;
+  min-height: 100vh;
+  background: #080808 !important;
+  color: #f5f1e9 !important;
+  opacity: 1 !important;
+}
+html.dlife-en-cierre body > :not(.dlife-cierre-layer):not(script) { display: none !important; }
+.dlife-cierre-layer {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(ellipse at 84% 70%, #31180e 0%, #080808 48%);
+  color: #f5f1e9;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.dlife-cierre-layer *, .dlife-cierre-layer *::before, .dlife-cierre-layer *::after { box-sizing: border-box; }
+.dlife-cierre-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 70px;
+  padding: 0 max(24px, calc((100% - 1180px) / 2));
+  border-bottom: 1px solid rgba(245, 241, 233, .12);
+  background: rgba(18, 17, 15, .94);
+}
+.dlife-cierre-brand { color: #f8f5f1 !important; font-size: 22px; font-weight: 750; letter-spacing: -.06em; text-decoration: none; }
+.dlife-cierre-brand span { color: #e77a35; font-size: 7px; margin-left: 4px; vertical-align: 6px; }
+.dlife-cierre-home { color: #d8cfc6 !important; font-size: 14px; text-decoration: none; padding: 12px 0; }
+.dlife-cierre-home:hover { color: #fff !important; }
+.dlife-cierre-main { width: min(100% - 48px, 560px); margin: auto; padding: 60px 0 72px; }
+.dlife-cierre-eyebrow { display: flex; align-items: center; gap: 8px; color: #e5aa80; font-size: 12px; font-weight: 650; letter-spacing: .13em; }
+.dlife-cierre-eyebrow span { width: 7px; height: 7px; border-radius: 50%; background: #e77a35; }
+.dlife-cierre-main h1 { margin: 18px 0 18px; color: #f8f5f0; font-size: clamp(3rem, 9vw, 5rem); font-weight: 700; line-height: 1.03; letter-spacing: -.055em; }
+.dlife-cierre-intro { margin: 0; color: #d0c8bf; font-size: 16px; line-height: 1.55; }
+.dlife-cierre-fecha { display: flex; align-items: center; gap: 20px; margin-top: 12px; }
+.dlife-cierre-fecha strong { color: #ef8b49; font-size: clamp(6rem, 19vw, 9rem); font-weight: 700; line-height: .95; letter-spacing: -.08em; }
+.dlife-cierre-fecha div { display: flex; flex-direction: column; gap: 6px; color: #f5f1e9; }
+.dlife-cierre-fecha b { font-size: clamp(1.2rem, 3.4vw, 1.65rem); letter-spacing: .06em; }
+.dlife-cierre-fecha span { color: #bcb1a7; font-size: 16px; letter-spacing: .1em; }
+.dlife-cierre-contador { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; max-width: 440px; margin-top: 36px; text-align: center; font-variant-numeric: tabular-nums; }
+.dlife-cierre-contador div { min-width: 52px; }
+.dlife-cierre-contador b { display: block; color: #fffaf5; font-size: clamp(1.7rem, 4vw, 2.2rem); font-weight: 650; line-height: 1; }
+.dlife-cierre-contador span { display: block; margin-top: 8px; color: #bcb1a7; font-size: 11px; letter-spacing: .06em; }
+.dlife-cierre-contador i { color: #c37242; font-size: 28px; font-style: normal; line-height: 1; }
+.dlife-cierre-linea { height: 1px; max-width: 440px; margin: 32px 0 21px; background: rgba(245, 241, 233, .15); }
+.dlife-cierre-ayuda { max-width: 440px; margin: 0; color: #cfc4b8; font-size: 14px; line-height: 1.7; }
+.dlife-cierre-ayuda strong { color: #f5f1e9; }
+.dlife-cierre-enlaces { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.dlife-cierre-enlaces a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 16px; border: 1px solid rgba(245, 241, 233, .22); border-radius: 999px; color: #f5f1e9 !important; font-size: 13px; font-weight: 600; text-decoration: none; }
+.dlife-cierre-enlaces a:first-child { border-color: #e77a35; background: #e77a35; color: #140c07 !important; }
+.dlife-cierre-enlaces a:hover { border-color: #f3ad7e; }
+.dlife-cierre-layer a:focus-visible { outline: 3px solid #ffb174; outline-offset: 4px; }
+.dlife-cierre-footer { padding: 22px max(24px, calc((100% - 1180px) / 2)); color: #aa9f94; border-top: 1px solid rgba(255, 255, 255, .08); font-size: 10px; letter-spacing: .09em; }
+.dlife-cierre-footer span { color: #e77a35; margin: 0 5px; }
+@media (max-width: 480px) {
+  .dlife-cierre-header { min-height: 60px; }
+  .dlife-cierre-main { padding: 50px 0 55px; }
+  .dlife-cierre-main h1 { font-size: clamp(2.8rem, 11vw, 3.5rem); }
+  .dlife-cierre-contador { gap: 3px; }
+  .dlife-cierre-contador div { min-width: 43px; }
+  .dlife-cierre-contador b { font-size: 1.6rem; }
+  .dlife-cierre-contador i { font-size: 23px; }
+  .dlife-cierre-enlaces { flex-direction: column; align-items: stretch; }
+  .dlife-cierre-enlaces a { justify-content: center; }
+}
