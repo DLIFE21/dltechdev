@@ -1,7 +1,7 @@
 /* Cierre temporal de compras. No modifica la lógica de la tienda. */
 (() => {
   const inicio = Date.parse('2026-12-19T00:00:00-04:00');
-  const reapertura = Date.parse('2027-01-12T00:00:00-04:00');
+  const reapertura = Date.parse('2027-01-12T18:00:00-04:00');
   const ahora = Date.now();
   if (ahora < inicio || ahora >= reapertura) return;
 
@@ -23,6 +23,7 @@
           <strong aria-hidden="true">12</strong>
           <div aria-hidden="true"><b>ENERO</b><span>2027</span></div>
         </div>
+        <p class="dlife-cierre-hora">6:00 p. m. · hora de República Dominicana</p>
         <div class="dlife-cierre-contador" aria-hidden="true">
           <div><b data-restante="dias">00</b><span>DÍAS</span></div><i>:</i>
           <div><b data-restante="horas">00</b><span>HORAS</span></div><i>:</i>
