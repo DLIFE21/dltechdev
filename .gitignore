@@ -1,0 +1,6 @@
+/admin-core/target/
+/admin-app/node_modules/
+/admin-app/dist/
+/admin-app/src-tauri/target/
+/admin-app/src-tauri/gen/
+/admin-app/src-tauri/icons/

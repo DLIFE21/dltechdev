@@ -1,0 +1,24 @@
+{
+  "name": "dlife-admin",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "npm run icons && node build.mjs",
+    "tauri": "tauri",
+    "test": "node --test tests/*.test.mjs",
+    "icons": "tauri icon icon.svg"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.2",
+    "@fortawesome/fontawesome-free": "6.7.2",
+    "@supabase/supabase-js": "2.121.0",
+    "@tauri-apps/cli": "2.13.1",
+    "chart.js": "4.6.4",
+    "esbuild": "0.25.12",
+    "html2canvas": "1.4.1"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

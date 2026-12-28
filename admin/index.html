@@ -93,6 +93,21 @@
     .guarantee-badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.65rem; font-weight: 600; margin-left: 6px; }
     .guarantee-badge.with { background: rgba(231,122,53,0.2); color: #e5b58d; }
     .guarantee-badge.without { background: rgba(201,155,118,0.2); color: #c99b76; }
+    @media (max-width: 640px) {
+      body { padding: max(16px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom)); }
+      .admin-container { padding: 14px; min-width: 0; }
+      .admin-header { margin-bottom: 18px; gap: 10px; }
+      .admin-header h1 { font-size: 1.32rem; }
+      .logout-btn { padding: 10px 14px; }
+      .login-box { padding: 24px; margin: 14vh auto; }
+      .tabs { overflow-x: auto; flex-wrap: nowrap; gap: 4px; margin-bottom: 16px; }
+      .tab { flex-shrink: 0; padding: 12px 14px; }
+      .search-input { min-width: 0; width: 100%; max-width: none; font-size: 1rem; }
+      .table-wrapper { max-width: 100%; }
+      th, td { padding: 12px 10px; }
+      .form-card { padding: 24px 18px; border-radius: 24px; margin: auto; }
+      .form-modal { padding: 20px 12px; }
+    }
   </style>
   <link rel="stylesheet" href="../styles.css">
 </head>
@@ -130,6 +145,7 @@
     <div id="graficasPanel" class="hidden"></div>
   </div>
 </div>
+<script src="./historial.js"></script>
 <script>
   /* =================================================================
      VERSIÓN 2.0 - CAMBIOS PRINCIPALES:
@@ -156,6 +172,10 @@
   const CODIGO_VENTAS_REGISTRADAS = '2606';
 
   let currentUser = null;
+  let historial = null;
+  let revisionHistorial = 0;
+  const tablasIncompletas = new Set();
+  const dependencias = ['productos', 'accesorios', 'ventasReales', 'solicitudesVenta', 'garantias', 'referidos'];
   let productos = [], accesorios = [], reparaciones = [], ventasReales = [], solicitudesVenta = [], garantias = [], facturas = [], referidos = [];
   let activeModal = null;
   let currentChart = null;
@@ -257,6 +277,9 @@
       document.getElementById('adminContainer').classList.remove('hidden');
       await loadAllData();
     } else {
+      currentUser = null;
+      historial = null;
+      revisionHistorial++;
       document.getElementById('loginContainer').classList.remove('hidden');
       document.getElementById('adminContainer').classList.add('hidden');
     }
@@ -266,10 +289,12 @@
   async function fetchTable(table, orderBy, ascending = true) {
     const { data, error } = await adminSupabase.from(table).select('*').order(orderBy, { ascending });
     if (error) {
+      tablasIncompletas.add(table);
       console.error(`Error cargando ${table}:`, error);
       showToast(`Error cargando ${table}: ${error.message}`, 'error');
       return [];
     }
+    tablasIncompletas.delete(table);
     return data || [];
   }
   async function loadProductos() { productos = await fetchTable('productos', 'id'); }
@@ -293,13 +318,10 @@
     if (keys.includes('productos')) renderProductos();
     if (keys.includes('accesorios')) renderAccesorios();
     if (keys.includes('reparaciones')) renderReparaciones();
-    if (keys.includes('solicitudesVenta')) { renderSolicitudes(); renderClientes(); }
+    if (keys.includes('solicitudesVenta')) renderSolicitudes();
     if (keys.includes('ventasReales')) renderVentasRegistradas();
     if (keys.includes('facturas')) renderFacturacion();
-    const puntosVisible = !document.getElementById('puntosPanel').classList.contains('hidden');
-    if (puntosVisible && (keys.includes('referidos') || keys.includes('solicitudesVenta') || keys.includes('productos') || keys.includes('accesorios'))) {
-      renderPuntos();
-    }
+    if (keys.some(k => dependencias.includes(k))) await actualizarHistorial();
     const graficasVisible = !document.getElementById('graficasPanel').classList.contains('hidden');
     if (graficasVisible && (keys.includes('ventasReales') || keys.includes('solicitudesVenta') || keys.includes('productos') || keys.includes('accesorios'))) {
       renderGraficas();
@@ -311,10 +333,9 @@
     renderProductos();
     renderAccesorios();
     renderSolicitudes();
-    renderClientes();
+    await actualizarHistorial();
     renderVentasRegistradas();
     renderFacturacion();
-    renderPuntos();
     renderReparaciones();
     renderGraficas();
   }
@@ -764,54 +785,27 @@
   }
 
   // ================= HISTORIAL DE CLIENTES =================
-  function getClienteKey(s) {
-    return (s.telefono || s.email || s.nombre || 'desconocido').toString().trim().toLowerCase();
-  }
-
-  // Busca la venta real correspondiente a una solicitud completada, para usar
-  // su precio y cantidad reales en vez de adivinar con el precio actual del
-  // catalogo (que falla si el producto fue borrado o renombrado despues).
-  // 1) Coincidencia exacta por solicitud_id (ventas confirmadas desde este fix en adelante).
-  // 2) Respaldo para ventas antiguas: mismo producto + mismo telefono, la mas cercana en fecha.
-  function encontrarVentaParaSolicitud(s) {
-    let venta = ventasReales.find(v => v.solicitud_id === s.id);
-    if (venta) return venta;
-    const mismoProducto = ventasReales.filter(v => v.nombre_item === s.producto);
-    if (mismoProducto.length === 0) return null;
-    const conTelefono = s.telefono ? mismoProducto.filter(v => v.cliente_telefono === s.telefono) : [];
-    const candidatas = conTelefono.length > 0 ? conTelefono : mismoProducto;
-    candidatas.sort((a, b) => Math.abs(new Date(a.fecha) - new Date(s.creado_en)) - Math.abs(new Date(b.fecha) - new Date(s.creado_en)));
-    return candidatas[0] || null;
+  // El motor calcula una vez por cambio de datos. Al escribir solo se filtran filas.
+  async function actualizarHistorial() {
+    const revision = ++revisionHistorial;
+    const datos = { productos, accesorios, ventasReales, solicitudesVenta, garantias, referidos };
+    const tablas = ['productos', 'accesorios', 'ventas_realizadas', 'ventas_contactos', 'garantias', 'referidos'];
+    try {
+      if (tablas.some(t => tablasIncompletas.has(t))) throw new Error('Carga parcial');
+      const nuevo = await Historial.calcular(datos);
+      if (revision !== revisionHistorial || !currentUser) return;
+      historial = nuevo;
+    } catch {
+      if (revision !== revisionHistorial || !currentUser) return;
+      historial = null;
+      showToast('Historial y puntos no disponibles. Vuelve a cargar el panel.', 'error');
+    }
+    renderClientes();
+    renderPuntos();
   }
 
   function agruparClientes() {
-    const completadas = solicitudesVenta.filter(s => s.estado === 'completada');
-    const grupos = new Map();
-    completadas.forEach(s => {
-      const key = getClienteKey(s);
-      if (!grupos.has(key)) {
-        grupos.set(key, { key, nombre: s.nombre, telefono: s.telefono, email: s.email, compras: [], totalGastado: 0, ultimaCompra: s.creado_en });
-      }
-      const cliente = grupos.get(key);
-      const ventaMatch = encontrarVentaParaSolicitud(s);
-      let precioUnitario, cantidad;
-      if (ventaMatch) {
-        cantidad = ventaMatch.cantidad || 1;
-        precioUnitario = cantidad > 0 ? (ventaMatch.total || 0) / cantidad : (ventaMatch.total || 0);
-      } else {
-        const item = productos.find(p => p.nombre === s.producto) || accesorios.find(a => a.nombre === s.producto);
-        precioUnitario = item ? Number(item.precio) || 0 : 0;
-        cantidad = s.cantidad || 1;
-      }
-      const tieneGarantia = garantias.some(g => g.nombre_item === s.producto);
-      cliente.compras.push({ producto: s.producto, orden: s.orden, fecha: s.creado_en, precio: precioUnitario, cantidad, tieneGarantia, ventaId: ventaMatch ? ventaMatch.id : null });
-      cliente.totalGastado += precioUnitario * cantidad;
-      if (new Date(s.creado_en) > new Date(cliente.ultimaCompra)) {
-        cliente.ultimaCompra = s.creado_en;
-        cliente.nombre = s.nombre; cliente.telefono = s.telefono; cliente.email = s.email;
-      }
-    });
-    return Array.from(grupos.values()).sort((a, b) => new Date(b.ultimaCompra) - new Date(a.ultimaCompra));
+    return historial?.clientes ?? [];
   }
 
   function renderClientes() {
@@ -829,26 +823,30 @@
   function renderClientesTable(query = '') {
     const container = document.getElementById('clientesTableContainer');
     if (!container) return;
+    if (!historial) {
+      container.textContent = 'No se pudo calcular el historial. Recarga el panel.';
+      return;
+    }
     const clientes = agruparClientes();
     const filtrados = clientes.filter(c => !query || matches(c.nombre, query) || matches(c.telefono, query) || matches(c.email, query));
     if (filtrados.length === 0) {
       container.innerHTML = `<div class="empty-message">${clientes.length === 0 ? 'Aún no hay compras confirmadas registradas' : 'Sin resultados para tu búsqueda'}</div>`;
       return;
     }
-    let html = `<div class="table-wrapper"><table><thead><tr><th>Cliente</th><th>Teléfono</th><th>Email</th><th># Compras</th><th>Total gastado (est.)</th><th>Última compra</th><th>Acciones</th></tr></thead><tbody>`;
+    let html = `<div class="table-wrapper"><table><thead><tr><th>Cliente</th><th>Teléfono</th><th>Email</th><th># Compras</th><th>Total gastado</th><th>Última compra</th><th>Acciones</th></tr></thead><tbody>`;
     filtrados.forEach((c, idx) => {
       html += `<tr data-idx="${idx}">
         <td>${escapeHtml(c.nombre)}</td>
         <td>${escapeHtml(c.telefono || '—')}</td>
         <td>${escapeHtml(c.email || '—')}</td>
         <td>${c.compras.length}</td>
-        <td>${formatCurrency(c.totalGastado)}</td>
+        <td>${formatCurrency(c.totalGastado)}${c.compras.some(compra => compra.ventaId == null) ? ' (est.)' : ''}</td>
         <td>${new Date(c.ultimaCompra).toLocaleDateString()}</td>
         <td><button class="small" data-action="ver">Ver compras</button></td>
       </tr>`;
     });
     html += `</tbody></table></div>
-      <p style="margin-top:14px; font-size:0.78rem; color:#888;">* Total gastado estimado con el precio actual del catálogo.</p>`;
+      <p style="margin-top:14px; font-size:0.78rem; color:#888;">Las compras sin venta vinculada se estiman con el precio de la solicitud o, si falta, el del catálogo.</p>`;
     container.innerHTML = html;
     container.querySelector('table').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-action="ver"]');
@@ -862,7 +860,7 @@
     const comprasHtml = cliente.compras
       .slice()
       .sort((a, b) => new Date(b.fecha) - new Date(a.fecha))
-      .map(c => `<div><strong>${escapeHtml(c.producto)}</strong>${c.cantidad > 1 ? ` x${c.cantidad}` : ''}${c.tieneGarantia ? '<span class="guarantee-badge with">Con garantía</span>' : ''}<br><span class="client-row-summary">Orden: ${escapeHtml(c.orden || 'N/A')} · ${new Date(c.fecha).toLocaleDateString()} · ${formatCurrency(c.precio * c.cantidad)}</span></div>`)
+      .map(c => `<div><strong>${escapeHtml(c.producto)}</strong>${c.cantidad > 1 ? ` x${c.cantidad}` : ''}${c.ventaId == null ? ' · Estimada' : ''}${c.tieneGarantia ? '<span class="guarantee-badge with">Con garantía</span>' : ''}<br><span class="client-row-summary">Orden: ${escapeHtml(c.orden || 'N/A')} · ${new Date(c.fecha).toLocaleDateString()} · ${formatCurrency(c.precio * c.cantidad)}</span></div>`)
       .join('');
     const html = `
       <h2 style="margin-bottom:8px;">${escapeHtml(cliente.nombre)}</h2>
@@ -1086,18 +1084,16 @@
 
   function eliminarVentaRegistrada(id) {
     const venta = ventasReales.find(v => v.id === id);
-    showConfirm('¿Eliminar este registro de venta? Esto no devuelve el stock automáticamente. La solicitud del cliente relacionada volverá a "pendiente" para que la reproceses o la elimines tú mismo.', async () => {
+    showConfirm('¿Eliminar este registro de venta? Esto no devuelve el stock automáticamente. Solo se reabrirá una solicitud vinculada por su identificador.', async () => {
       const { error } = await adminSupabase.from('ventas_realizadas').delete().eq('id', id);
       if (error) { showToast('Error eliminando: ' + error.message, 'error'); return; }
 
       // Intenta revertir la solicitud vinculada para que no quede "fantasma" en el Historial de clientes
       let solicitudVinculada = null;
-      if (venta?.solicitud_id) {
-        solicitudVinculada = solicitudesVenta.find(s => s.id === venta.solicitud_id);
+      if (venta?.solicitud_id != null) {
+        solicitudVinculada = solicitudesVenta.find(s => String(s.id) === String(venta.solicitud_id));
       }
-      if (!solicitudVinculada && venta) {
-        solicitudVinculada = solicitudesVenta.find(s => s.estado === 'completada' && s.producto === venta.nombre_item && (s.telefono || '') === (venta.cliente_telefono || ''));
-      }
+      // Nunca reabrir la solicitud de otra persona por una coincidencia aproximada.
 
       if (solicitudVinculada) {
         const { error: revertError } = await adminSupabase.from('ventas_contactos').update({ estado: 'pendiente' }).eq('id', solicitudVinculada.id);
@@ -1152,6 +1148,7 @@
   // y generar la factura de una compra puntual que nunca se facturo, sin
   // depender de la seccion oculta "Ventas registradas".
   function mostrarSelectorClienteParaFactura() {
+    if (!historial) { showToast('Historial no disponible.', 'error'); return; }
     const clientes = agruparClientes();
     if (clientes.length === 0) { showToast('No hay clientes con compras registradas.', 'error'); return; }
     const opcionesClientes = clientes.map((c, idx) => `<option value="${idx}">${escapeHtml(c.nombre)}${c.telefono ? ' · ' + escapeHtml(c.telefono) : ''}</option>`).join('');
@@ -1462,54 +1459,6 @@
   }
 
   // ================= PUNTOS Y REFERIDOS =================
-  // Los puntos NUNCA se guardan acumulados — se recalculan en vivo cada vez
-  // a partir de las compras reales y los vinculos activos en `referidos`.
-  // Esto hace que fusionar o quitar una fusion sea instantaneo y siempre
-  // recalcule el historial completo correctamente, sin datos corruptos.
-  function getPuntosPorUnidad(nombreItem) {
-    const item = productos.find(p => p.nombre === nombreItem) || accesorios.find(a => a.nombre === nombreItem);
-    return item ? Number(item.puntos) || 0 : 0;
-  }
-
-  function calcularRankingPuntos() {
-    const clientesBase = agruparClientes();
-    const referidosActivos = referidos.filter(r => r.activo);
-    const referidorDe = new Map(referidosActivos.map(r => [r.referido_key, r.referidor_key]));
-
-    function raizReferidor(key, visited = new Set()) {
-      if (visited.has(key)) return key;
-      visited.add(key);
-      const arriba = referidorDe.get(key);
-      if (!arriba || arriba === key) return key;
-      return raizReferidor(arriba, visited);
-    }
-
-    const resultado = new Map();
-    clientesBase.forEach(c => {
-      const puntosPropios = c.compras.reduce((sum, compra) => sum + getPuntosPorUnidad(compra.producto) * compra.cantidad, 0);
-      resultado.set(c.key, { cliente: c, puntosPropios, puntosTotal: puntosPropios, comprasTotal: c.compras.length, fusionadoCon: null, fusionadosDe: [] });
-    });
-
-    clientesBase.forEach(c => {
-      if (referidorDe.has(c.key)) {
-        const raiz = raizReferidor(c.key);
-        if (raiz !== c.key && resultado.has(raiz)) {
-          resultado.get(raiz).puntosTotal += resultado.get(c.key).puntosPropios;
-          resultado.get(raiz).comprasTotal += resultado.get(c.key).comprasTotal;
-          resultado.get(raiz).fusionadosDe.push(c.nombre);
-          resultado.get(c.key).fusionadoCon = resultado.get(raiz).cliente.nombre;
-        }
-      }
-    });
-
-    const ranking = Array.from(resultado.values())
-      .filter(r => !r.fusionadoCon)
-      .sort((a, b) => b.puntosTotal - a.puntosTotal);
-    const fusionados = Array.from(resultado.values()).filter(r => r.fusionadoCon);
-
-    return { ranking, fusionados, todos: resultado };
-  }
-
   function renderPuntos() {
     const panel = document.getElementById('puntosPanel');
     if (!panel) return;
@@ -1526,7 +1475,11 @@
   function renderPuntosTable(query = '') {
     const container = document.getElementById('puntosTableContainer');
     if (!container) return;
-    const { ranking, fusionados, todos } = calcularRankingPuntos();
+    if (!historial) {
+      container.textContent = 'No se pudieron calcular los puntos. Recarga el panel.';
+      return;
+    }
+    const { ranking, fusionados, todos } = historial;
     const filtrado = ranking.filter(r => !query || matches(r.cliente.nombre, query) || matches(r.cliente.telefono, query));
 
     if (ranking.length === 0) {
@@ -1576,7 +1529,7 @@
 
   function abrirAsignarReferidor(key, todosMap) {
     const opciones = Array.from(todosMap.values())
-      .filter(r => r.cliente.key !== key)
+      .filter(r => r.cliente.key !== key && r.raizKey !== key)
       .map(r => `<option value="${escapeHtml(r.cliente.key)}">${escapeHtml(r.cliente.nombre)}</option>`)
       .join('');
     const html = `
@@ -1591,6 +1544,10 @@
     document.getElementById('guardarReferidorBtn').onclick = async () => {
       const referidorKey = document.getElementById('referidorSelect').value;
       if (!referidorKey) { showToast('Selecciona un cliente.', 'error'); return; }
+      if (!todosMap.has(referidorKey) || referidorKey === key || todosMap.get(referidorKey).raizKey === key) {
+        showToast('Esta asignación crearía un ciclo de referidos.', 'error');
+        return;
+      }
       const referidorNombre = todosMap.get(referidorKey)?.cliente.nombre || '';
       const referidoNombre = todosMap.get(key)?.cliente.nombre || '';
       const { error } = await adminSupabase.from('referidos').insert([{
@@ -1622,7 +1579,7 @@
     const totalVentas = ventasReales.length;
     const ingresosTotales = ventasReales.reduce((s, v) => s + (v.total || 0), 0);
     const productosUnicos = new Set(ventasReales.map(v => v.nombre_item)).size;
-    const totalClientes = agruparClientes().length;
+    const totalClientes = historial?.clientes.length ?? '—';
     panel.innerHTML = `
       <div class="stats-grid">
         <div class="stat-card"><h3>Total Ventas</h3><p>${totalVentas}</p></div>
@@ -1698,7 +1655,7 @@
       else canvas.style.display = 'block';
     }
     else if (type === 'clientes') {
-      const top = agruparClientes().sort((a, b) => b.compras.length - a.compras.length).slice(0, 10);
+      const top = agruparClientes().slice().sort((a, b) => b.compras.length - a.compras.length).slice(0, 10);
       labels = top.map(c => c.nombre); data = top.map(c => c.compras.length); titulo = 'Compras confirmadas por cliente';
       if (labels.length === 0) { canvas.style.display = 'none'; showToast('Aún no hay clientes con compras confirmadas.', 'error'); return; }
       else canvas.style.display = 'block';
