@@ -35,3 +35,7 @@ Desde esta carpeta, ejecutar `python3 -m http.server 8000` y abrir `http://local
 - [MDN: preferencias de accesibilidad en CSS](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Media_queries/Using_for_accessibility)
 - [Vercel: Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines)
 - [Anthropic: frontend-design](https://github.com/anthropics/skills/tree/main/skills/frontend-design)
+
+## DLIFE Admin en Rust
+
+El [núcleo compartido](admin-core/src/lib.rs) procesa el historial de compras, la vinculación de ventas, las garantías y los puntos por referidos. El [panel web](admin/index.html) lo usa mediante WebAssembly. Las aplicaciones para Windows y Android invocan la misma biblioteca de forma nativa mediante Tauri 2. Consulta la [guía de compilación y pruebas](admin-app/README.md).
